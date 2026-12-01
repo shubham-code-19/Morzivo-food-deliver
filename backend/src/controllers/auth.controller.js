@@ -1,6 +1,7 @@
 import User from "../models/user.models.js";
 import bcrypt from "bcryptjs";
 import genToken from "../utils/generateToken.js";
+import { sendOtpMail } from "../utils/mail.js";
 const signUp = async (req, res) => {
   try {
     const { fullName, email, password, mobile, role } = req.body || {};
@@ -131,4 +132,216 @@ const signOut = async (req, res) => {
     });
   }
 };
-export { signUp, signIn, signOut };
+
+const sendOtp = async (req, res) => {
+  try {
+    const { email } = req.body;
+    const user = await User.findOne({ email });
+    if (!user) {
+      return res
+        .status(400)
+        .json({ success: false, message: "User does not exist" });
+    }
+    const otp = Math.floor(1000 + Math.random() * 9000).toString();
+
+    user.resetOtp = otp;
+    user.otpExpires = Date.now() + 5 * 60 * 1000;
+    user.isOtpVerified = false;
+
+    await user.save();
+
+    await sendOtpMail(email, otp);
+    return res.status(200).json({
+      success: true,
+      message: "otp send successfully",
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: `send otp error ${error}`,
+    });
+  }
+};
+
+const verifyotp = async (req, res) => {
+  try {
+    const { email, otp } = req.body;
+
+    const user = await User.findOne({ email });
+
+    if (!user) {
+      return res.status(400).json({
+        success: false,
+        message: "User does not exist",
+      });
+    }
+
+    if (
+      user.resetOtp !== String(otp) ||
+      !user.otpExpires ||
+      user.otpExpires.getTime() < Date.now()
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid or expired OTP",
+      });
+    }
+
+    user.resetOtp = undefined;
+    user.otpExpires = undefined;
+    user.isOtpVerified = true;
+
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "OTP verified successfully",
+    });
+  } catch (error) {
+    console.log("Verify OTP Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "OTP verification failed",
+    });
+  }
+};
+
+const resetPassword = async (req, res) => {
+  try {
+    const { email, newPassword } = req.body;
+
+    if (!email || !newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "Email and new password are required",
+      });
+    }
+
+    const user = await User.findOne({ email });
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    if (!user.isOtpVerified) {
+      return res.status(400).json({
+        success: false,
+        message: "OTP verification required",
+      });
+    }
+
+    if (newPassword.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must be at least 8 characters",
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+    user.password = hashedPassword;
+    user.isOtpVerified = false;
+    user.resetOtp = undefined;
+    user.otpExpires = undefined;
+
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Password reset successfully",
+    });
+  } catch (error) {
+    console.log("Reset Password Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+const googleAuth = async (req, res) => {
+  try {
+    const { email, fullName, mobile, role, mode } = req.body || {};
+
+    const user = await User.findOne({ email });
+
+    if (mode === "signin") {
+      if (!user) {
+        return res.status(404).json({
+          success: false,
+          message: "Account not found. Please sign up first.",
+        });
+      }
+    }
+
+    if (mode === "signup") {
+      if (user) {
+        return res.status(409).json({
+          success: false,
+          message: "Account already exists. Please sign in.",
+        });
+      }
+
+      const newUser = await User.create({
+        fullName,
+        email,
+        mobile,
+        role,
+      });
+
+      const token = genToken(newUser._id);
+
+      res.cookie("token", token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict",
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+      });
+
+      return res.status(201).json({
+        success: true,
+        message: "Google signup successful",
+        data: newUser,
+      });
+    }
+
+
+    const token = genToken(user._id);
+
+    res.cookie("token", token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Google login successful",
+      data: user,
+    });
+
+  } catch (error) {
+    console.log("Google Authentication Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Google authentication failed",
+    });
+  }
+};
+
+export {
+  signUp,
+  signIn,
+  signOut,
+  sendOtp,
+  verifyotp,
+  resetPassword,
+  googleAuth,
+};
