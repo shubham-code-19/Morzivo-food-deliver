@@ -1,4 +1,4 @@
-import { jwt } from 'jsonwebtoken';
+import jwt  from 'jsonwebtoken';
 
 const isAuth=(req,res,next)=>{
     try {
@@ -6,7 +6,7 @@ const isAuth=(req,res,next)=>{
         if(!token){
             return res.status(401).json({
                 success:false,
-                message:"token not found"
+                message:"inavliad or expired token"
             })
         }
 

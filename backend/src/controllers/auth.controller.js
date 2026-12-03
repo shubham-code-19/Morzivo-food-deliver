@@ -80,6 +80,13 @@ const signIn = async (req, res) => {
         .status(404)
         .json({ success: false, message: "Invalid email or password" });
     }
+    if (!isExistingUser.password) {
+  return res.status(400).json({
+    success: false,
+    message: "Please login using Google or set a password first.",
+  });
+}
+
 
     const isPasswordValid = await bcrypt.compare(
       password,
