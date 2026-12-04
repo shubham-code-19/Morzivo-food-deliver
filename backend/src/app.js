@@ -3,7 +3,10 @@ import cookieParser from "cookie-parser";
 import authRoute from "./routes/auth.route.js"
 import userRoute from "./routes/user.route.js"
 import cors from "cors"
-import isAuth from "./middleware/isAuth.js";
+import shopRoute from "./routes/shop.route.js"
+import itemRoute from "./routes/item.route.js"
+
+
 
 const app=express();
 
@@ -17,7 +20,11 @@ app.use(cors({
 
 
 app.use("/api/auth",authRoute)
-app.use("/api/user",isAuth,userRoute)
+app.use("/api/user",userRoute)
+app.use("/api/shop",shopRoute)
+app.use("/api/item",itemRoute)
+
+
 
 
 
